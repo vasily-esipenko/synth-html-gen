@@ -1,0 +1,48 @@
+template: invoice.docx
+document_type: schet_na_oplatu
+output: output
+count: 10
+seed: 42
+locale: ru_RU
+dpi: 170
+augmentation:
+  grayscale_probability: 0.2
+  blur_probability: 0.15
+  blur_radius: 0.3
+  jpeg_quality: 92
+fields:
+  document_name: Счет на оплату
+  document_number: {provider: digits, length: 6}
+  document_date: {provider: date, start: '2024-01-01', end: '2026-10-31', format: '%d.%m.%Y'}
+  supplier:
+    name: {provider: company}
+    address: {provider: address}
+    contacts: {provider: phone_number}
+    inn: {provider: digits, length: 10}
+    kpp: {provider: digits, length: 9}
+    bank_name: {provider: choice, values: ['ПАО Сбербанк, г. Москва', 'АО Альфа-Банк, г. Москва']}
+    bik: {provider: digits, length: 9}
+    recipient_account: {provider: digits, length: 20}
+    corr_account: {provider: digits, length: 20}
+  buyer:
+    name: {provider: company}
+    address: {provider: address}
+    inn: {provider: digits, length: 10}
+    kpp: {provider: digits, length: 9}
+  basis: Договор поставки
+  items:
+    provider: repeat
+    count: [1, 4]
+    fields:
+      row_number: '{{ index + 1 }}'
+      name: {provider: choice, values: ['Бумага офисная А4', 'Картридж для принтера', 'Монтаж оборудования', 'Доставка']}
+      quantity: {provider: integer, min: 1, max: 15}
+      unit: шт.
+      price: {provider: money, min: 100, max: 20000}
+      amount: '{{ money(decimal(quantity) * decimal(price)) }}'
+  total_amount: '{{ money(sum_money(items, "amount")) }}'
+  total_vat: '{{ money(decimal(total_amount) * decimal("0.2") / decimal("1.2")) }}'
+  total_to_pay: '{{ total_amount }}'
+  amount_in_words: '{{ words(total_to_pay) }}'
+  director_fio: {provider: name}
+  accountant_fio: {provider: name}
