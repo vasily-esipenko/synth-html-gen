@@ -1,0 +1,24 @@
+beautifulsoup4==4.13.4
+lxml==5.4.0
+Pillow==11.2.1
+PyMuPDF==1.26.1
+python-docx==1.1.2
+PyYAML==6.0.2
+httpx==0.28.1
+python-dotenv==1.1.0
+jsonschema==4.24.0
+playwright==1.52.0
+pytest==8.4.0
+ipykernel==6.29.5
+ipython==9.3.0
+nbformat==5.10.4
+nbclient==0.10.2
+torch @ https://repo.radeon.com/rocm/manylinux/rocm-rel-7.2.4/torch-2.10.0%2Brocm7.2.4.lw.git3d3aa833-cp312-cp312-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+torchvision @ https://repo.radeon.com/rocm/manylinux/rocm-rel-7.2.4/torchvision-0.25.0%2Brocm7.2.4.git82df5f59-cp312-cp312-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+triton @ https://repo.radeon.com/rocm/manylinux/rocm-rel-7.2.4/triton-3.6.0%2Brocm7.2.4.git4ed88892-cp312-cp312-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+transformers==4.57.1
+peft==0.17.1
+accelerate==1.11.0
+datasets==4.3.0
+safetensors==0.6.2
+qwen-vl-utils==0.0.14
