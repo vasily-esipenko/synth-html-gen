@@ -1,0 +1,49 @@
+document_type: schet_na_oplatu
+prompts:
+  template: prompts/template.txt
+  variant: prompts/variant.txt
+fields:
+  document_name: ''
+  document_number: ''
+  document_date: ''
+  supplier:
+    name: ''
+    address: ''
+    contacts: ''
+    inn: ''
+    kpp: ''
+    bank_name: ''
+    bik: ''
+    recipient_account: ''
+    corr_account: ''
+  buyer:
+    name: ''
+    address: ''
+    inn: ''
+    kpp: ''
+  basis: ''
+  items:
+    - row_number: ''
+      name: ''
+      quantity: ''
+      unit: ''
+      price: ''
+      amount: ''
+  total_amount: ''
+  total_vat: ''
+  total_to_pay: ''
+  amount_in_words: ''
+  director_fio: ''
+  accountant_fio: ''
+required:
+  - document_name
+  - document_number
+  - document_date
+  - supplier.name
+  - buyer.name
+  - items[].name
+mutation_required: [document_number, supplier.name, buyer.name]
+checks:
+  - {type: product, collection: items, factors: [quantity, price], result: amount}
+  - {type: sum, collection: items, field: amount, result: total_amount}
+  - {type: equal, left: total_amount, right: total_to_pay}
