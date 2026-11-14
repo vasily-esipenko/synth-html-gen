@@ -17,7 +17,7 @@ def report_timings(output: Path, count: int) -> dict:
         times = sorted(r["elapsed_seconds"] for r in records)
         calls = [
             json.loads(line)
-            for path in output.glob(f"{stage}/*/attempts.jsonl")
+            for path in output.glob(f"{stage}/*/*attempts.jsonl")
             for line in path.read_text().splitlines()
         ]
         if not times:

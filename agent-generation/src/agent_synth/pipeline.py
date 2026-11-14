@@ -6,13 +6,23 @@ from pathlib import Path
 from time import perf_counter
 
 import httpx
+import synth_common
 import yaml
 from PIL import Image, ImageOps
 from playwright.sync_api import Error as BrowserError
+from synth_common.assets import asset_files
 
+from .assets import insert_assets
+from .augmentation import augment_pages
 from .client import ModelClient, encode_image
 from .documents import build_fields, check_values, list_paths, parse_html
 from .render import Renderer
+from .values import (
+    provider_examples,
+    replace_values,
+    synthetic_values,
+    values_prompt,
+)
 from .workflow import GenerationState, build_graph
 
 
@@ -32,12 +42,36 @@ def load_config(path: Path) -> dict:
     config = yaml.safe_load(path.read_text())
     for key in ("sources", "output", "document"):
         config[key] = (path.resolve().parent / config[key]).resolve()
+    if config.get("templates_from"):
+        config["templates_from"] = str(
+            (path.resolve().parent / config["templates_from"]).resolve()
+        )
     document = config.pop("document")
     config["spec"] = yaml.safe_load(document.read_text())
     config["prompts"] = {
         key: (document.parent / value).read_text()
         for key, value in config["spec"].pop("prompts").items()
     }
+    values_path = config["spec"].pop("synthetic_values", None)
+    if values_path:
+        config["value_rules"] = yaml.safe_load(
+            (document.parent / values_path).read_text()
+        )
+    for settings in config.get("assets", {}).values():
+        settings["directory"] = str(
+            (path.resolve().parent / settings["directory"]).resolve()
+        )
+    mode = config.get("generation", {}).get("mode", "html")
+    if mode not in {"html", "heuristic", "llm_values"}:
+        raise ValueError(f"Unknown generation mode: {mode}")
+    if mode != "html" and "value_rules" not in config:
+        raise ValueError("Set synthetic_values in the document specification")
+    if config.get("augmentation", {}).get("mode", "none") not in {
+        "none",
+        "fixed",
+        "agent",
+    }:
+        raise ValueError("Unknown augmentation mode")
     if min(config["count"], config["max_attempts"]) < 1:
         raise ValueError("count and max_attempts must be positive")
     return config
@@ -94,11 +128,46 @@ def freeze_run(config: dict, sources: list[dict]) -> None:
     ]
     snapshot["versions"] = {
         name: version(name)
-        for name in ("langgraph", "httpx", "playwright", "beautifulsoup4")
+        for name in (
+            "langgraph",
+            "httpx",
+            "playwright",
+            "beautifulsoup4",
+            "synth-common",
+            "augraphy",
+            "Faker",
+        )
     }
     snapshot["code_hash"] = digest(
-        {p.name: p.read_text() for p in Path(__file__).parent.glob("*.py")}
+        {
+            str(p): p.read_text()
+            for folder in (
+                Path(__file__).parent,
+                Path(synth_common.__file__).parent,
+            )
+            for p in folder.glob("*.py")
+        }
     )
+    snapshot["assets"] = {
+        kind: {
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in asset_files(Path(settings["directory"]))
+        }
+        for kind, settings in config.get("assets", {}).items()
+    }
+    if config.get("templates_from"):
+        template_root = Path(config["templates_from"])
+        snapshot["imported_templates"] = {
+            source["document_id"]: {
+                filename: hashlib.sha256(
+                    (
+                        template_root / source["document_id"] / filename
+                    ).read_bytes()
+                ).hexdigest()
+                for filename in ("document.html", "record.json")
+            }
+            for source in sources
+        }
     snapshot["fingerprint"] = digest(snapshot)
     path = config["output"] / "run.json"
     if path.exists():
@@ -146,6 +215,11 @@ class Pipeline:
         output.mkdir(parents=True, exist_ok=True)
         seed = int(digest([config["seed"], stage, name])[:8], 16) % (2**31)
         original = template.read_text() if template else ""
+        mode = (
+            config.get("generation", {}).get("mode", "html")
+            if template
+            else "html"
+        )
         base_values = {}
         if template:
             accepted = json.loads(
@@ -178,6 +252,16 @@ class Pipeline:
             },
         )
         content = [{"type": "text", "text": prompt}]
+        if mode == "llm_values":
+            content = [
+                {
+                    "type": "text",
+                    "text": values_prompt(
+                        provider_examples(config["value_rules"], base_values),
+                        seed,
+                    ),
+                }
+            ]
         if template is None:
             content += [
                 encode_image(p["path"], config["api"]["image_max_side"])
@@ -185,7 +269,24 @@ class Pipeline:
             ]
 
         def validate(raw: str) -> dict:
+            if mode != "html":
+                values = synthetic_values(
+                    config["value_rules"],
+                    base_values,
+                    seed + attempt_offset,
+                    config.get("generation", {}).get("locale", "ru_RU"),
+                    raw if mode == "llm_values" else None,
+                )
+                raw = replace_values(original, values)
             html, pages = parse_html(raw, config["spec"], config["render"])
+            assets: dict = {}
+            if template:
+                html, assets = insert_assets(
+                    html, config.get("assets", {}), seed
+                )
+                html, pages = parse_html(
+                    html, config["spec"], config["render"]
+                )
             values = collect_values(pages)
             fields_hash = digest(values)
             sizes = [{k: p[k] for k in ("width", "height")} for p in pages]
@@ -217,30 +318,61 @@ class Pipeline:
             finally:
                 renderer.close()
             (output / "document.html").write_text(html)
-            return {**rendered, "fields_hash": fields_hash}
+            return {**rendered, "fields_hash": fields_hash, "assets": assets}
 
         started = perf_counter()
+        attempt_offset = 0
         try:
             input_state: GenerationState = {
                 "messages": [{"role": "user", "content": content}]
             }
-            state = (
-                build_graph(
-                    self.client,
-                    config[stage],
-                    seed,
-                    config["max_attempts"],
-                    validate,
-                    output,
+            if mode == "heuristic":
+                state: dict = {"error": ""}
+                for attempt_offset in range(config["max_attempts"]):
+                    try:
+                        state = {
+                            "result": validate(""),
+                            "error": "",
+                            "attempt": attempt_offset + 1,
+                        }
+                        break
+                    except (ValueError, KeyError, TypeError) as error:
+                        state = {
+                            "error": str(error),
+                            "attempt": attempt_offset + 1,
+                        }
+            else:
+                state = (
+                    build_graph(
+                        self.client,
+                        config.get("generation", {}).get("llm", config[stage])
+                        if mode == "llm_values"
+                        else config[stage],
+                        seed,
+                        config["max_attempts"],
+                        validate,
+                        output,
+                        response_format="JSON"
+                        if mode == "llm_values"
+                        else "HTML",
+                    )
+                    .compile()
+                    .invoke(
+                        input_state,
+                        {"recursion_limit": config["max_attempts"] * 3 + 2},
+                    )
                 )
-                .compile()
-                .invoke(
-                    input_state,
-                    {"recursion_limit": config["max_attempts"] * 3 + 2},
-                )
-            )
             if state["error"]:
                 raise ValueError(state["error"])
+            if template:
+                state["result"]["augmentation"] = augment_pages(
+                    self.client,
+                    config,
+                    source,
+                    state["result"]["pages"],
+                    output,
+                    seed,
+                )
         except (ValueError, httpx.HTTPError, BrowserError) as error:
             write_json(output / "error.json", {"error": str(error)})
             print(f"FAILED {folder}/{name}: {error}", flush=True)
@@ -252,6 +384,7 @@ class Pipeline:
             "source": source["provenance"],
             "seed": seed,
             "attempts": state["attempt"],
+            "generation_mode": mode,
             "elapsed_seconds": perf_counter() - started,
             "html_sha256": hashlib.sha256(
                 (output / "document.html").read_bytes()
@@ -274,7 +407,10 @@ class Pipeline:
 
     def run(self, stage: str, count: int, limit: int | None = None) -> bool:
         success = True
-        if stage in {"all", "templates"}:
+        imported = self.config.get("templates_from")
+        if stage == "templates" and imported:
+            raise ValueError("Unset templates_from to reconstruct templates")
+        if stage in {"all", "templates"} and not imported:
             sources = self.sources[:limit] if limit else self.sources
             if stage == "all":
                 sources = sources[:count]
@@ -286,8 +422,11 @@ class Pipeline:
             for index in range(count):
                 source = self.sources[index % len(self.sources)]
                 template = (
-                    self.config["output"]
-                    / "templates"
+                    (
+                        Path(imported)
+                        if imported
+                        else self.config["output"] / "templates"
+                    )
                     / source["document_id"]
                     / "document.html"
                 )

@@ -24,6 +24,8 @@ def build_graph(
     max_attempts: int,
     validate: Callable[[str], dict],
     output: Path,
+    response_format: str = "HTML",
+    log_name: str = "attempts.jsonl",
 ) -> StateGraph[GenerationState, None, GenerationState, GenerationState]:
     def generate(state: GenerationState) -> dict:
         attempt = state.get("attempt", 0) + 1
@@ -34,7 +36,7 @@ def build_graph(
             messages.append(
                 {
                     "role": "user",
-                    "content": "Исправь ошибку и верни полный HTML: "
+                    "content": f"Исправь и верни полный {response_format}: "
                     + state["error"],
                 }
             )
@@ -46,7 +48,7 @@ def build_graph(
             ):
                 raise
             response = {"error": str(failure)}
-        with (output / "attempts.jsonl").open("a") as stream:
+        with (output / log_name).open("a") as stream:
             stream.write(json.dumps(response, ensure_ascii=False) + "\n")
         if "error" in response:
             return {"attempt": attempt, "raw": "", "error": response["error"]}

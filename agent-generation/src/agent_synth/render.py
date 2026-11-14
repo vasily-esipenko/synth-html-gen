@@ -92,6 +92,11 @@ class Renderer:
                 html.replace("</html>", f"<style>{render_css}</style></html>"),
                 wait_until="load",
             )
+            if not browser_page.locator("img[src]").evaluate_all(
+                "images => images.every(img => "
+                "img.complete && img.naturalWidth > 0)"
+            ):
+                raise ValueError("An embedded image failed to load")
             rows = []
             for index, page in enumerate(pages):
                 browser_page.set_viewport_size(

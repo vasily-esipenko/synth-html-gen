@@ -1,4 +1,5 @@
 document_type: schet_na_oplatu
+synthetic_values: invoice-values.yaml
 prompts:
   template: prompts/template.txt
   variant: prompts/variant.txt

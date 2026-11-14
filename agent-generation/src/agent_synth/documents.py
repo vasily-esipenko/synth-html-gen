@@ -1,9 +1,13 @@
+import base64
 import copy
+import io
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from bs4 import BeautifulSoup
+from PIL import Image
+from synth_common.assets import KINDS
 
 
 def list_paths(schema: Any, prefix: str = "") -> list[str]:
@@ -48,6 +52,30 @@ def parse_html(raw: str, spec: dict, limits: dict) -> tuple[str, list[dict]]:
         raise ValueError("External styles and redirects are forbidden")
     for node in soup.find_all(True):
         for key, value in node.attrs.items():
+            if (
+                key == "src"
+                and node.name == "img"
+                and node.get("data-asset") in KINDS
+            ):
+                if not isinstance(value, str) or not value.startswith(
+                    "data:image/png;base64,"
+                ):
+                    raise ValueError("Image slots accept embedded PNG only")
+                try:
+                    data = base64.b64decode(
+                        value.split(",", 1)[1], validate=True
+                    )
+                    with Image.open(io.BytesIO(data)) as image:
+                        if (
+                            image.format != "PNG"
+                            or image.width * image.height
+                            > limits["max_page_pixels"]
+                        ):
+                            raise ValueError("Invalid embedded image")
+                        image.verify()
+                except (OSError, ValueError) as error:
+                    raise ValueError("Invalid embedded PNG") from error
+                continue
             if key.startswith("on") or key in {"src", "href", "srcset"}:
                 raise ValueError("Use inline CSS/SVG without linked resources")
     css = " ".join(str(n) for n in soup.select("style, [style]"))
