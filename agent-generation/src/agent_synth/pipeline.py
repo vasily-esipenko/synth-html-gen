@@ -126,18 +126,18 @@ def freeze_run(config: dict, sources: list[dict]) -> None:
         }
         for source in sources
     ]
+    packages = [
+        "langgraph", "httpx", "playwright", "beautifulsoup4", "synth-common", "Faker"
+    ]
+
+    if config.get("augmentation", {}).get("mode", "none") != "none":
+        packages.append("augraphy")
+
     snapshot["versions"] = {
         name: version(name)
-        for name in (
-            "langgraph",
-            "httpx",
-            "playwright",
-            "beautifulsoup4",
-            "synth-common",
-            "augraphy",
-            "Faker",
-        )
+        for name in packages
     }
+
     snapshot["code_hash"] = digest(
         {
             str(p): p.read_text()

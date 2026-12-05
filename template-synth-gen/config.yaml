@@ -1,7 +1,8 @@
 template: invoice.docx
 document_type: schet_na_oplatu
-output: output
-count: 10
+output: ../datasets/template-invoices-20261106
+count: 600
+splits: {train: 500, validation: 50, test: 50}
 seed: 42
 locale: ru_RU
 dpi: 170

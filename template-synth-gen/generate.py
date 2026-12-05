@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import random
 import shutil
@@ -117,23 +118,43 @@ def augment_image(image: Image.Image, config: dict, rng: random.Random) -> Image
     return image
 
 
-def generate_dataset(config_path: Path) -> None:
+def generate_dataset(config_path: Path, resume: bool = False, limit: int | None = None) -> None:
     config = yaml.safe_load(config_path.read_text())
     root = config_path.resolve().parent
     output = root / config["output"]
     output.mkdir(parents=True, exist_ok=True)
     manifest = output / "metadata.jsonl"
-    if manifest.exists():
+    if manifest.exists() and not resume:
         raise FileExistsError(manifest)
+    provenance = {
+        "config": config,
+        "template_sha256": hashlib.sha256((root / config["template"]).read_bytes()).hexdigest(),
+    }
+    provenance_path = output / "generator.json"
+    if provenance_path.exists() and json.loads(provenance_path.read_text()) != provenance:
+        raise ValueError("Generator config or template differs from the saved run")
+    provenance_path.write_text(json.dumps(provenance, ensure_ascii=False, indent=2))
+    rows = [json.loads(line) for line in manifest.read_text().splitlines()] if manifest.exists() else []
+    if [row["document_id"] for row in rows] != [f"{i:06d}" for i in range(len(rows))]:
+        raise ValueError("Manifest is not a complete ordered prefix")
+    splits = config.get("splits", {})
+    if splits and sum(splits.values()) != config["count"]:
+        raise ValueError("Split sizes must sum to count")
     rng = random.Random(config["seed"])
     fake = Faker(config["locale"])
     fake.seed_instance(config["seed"])
     environment = create_environment()
-    for index in range(config["count"]):
+    for index in range(min(config["count"], limit) if limit else config["count"]):
         name = f"{index:06d}"
-        if any(output.glob(f"{name}.*")):
-            raise FileExistsError(output / name)
         fields = sample_fields(config["fields"], {}, rng, fake, environment)
+        if index < len(rows):
+            for extension in ("jpg", "json", "pdf", "docx"):
+                if not (output / f"{name}.{extension}").exists():
+                    raise FileNotFoundError(output / f"{name}.{extension}")
+            # Replay the two augmentation decisions to preserve the seeded RNG.
+            rng.random()
+            rng.random()
+            continue
         docx = output / f"{name}.docx"
         template = DocxTemplate(root / config["template"])
         template.render(fields, autoescape=True)
@@ -170,6 +191,18 @@ def generate_dataset(config_path: Path) -> None:
         }
         with manifest.open("a") as stream:
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+        rows.append(row)
+        print(f"Generated {index + 1}/{config['count']}: {name}.jpg", flush=True)
+    if len(rows) == config["count"]:
+        shuffled = list(rows)
+        random.Random(config["seed"]).shuffle(shuffled)
+        offset = 0
+        for split, size in splits.items():
+            (output / f"metadata.{split}.jsonl").write_text(
+                "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in shuffled[offset:offset + size])
+            )
+            offset += size
+        print(f"Dataset complete: {splits or len(rows)}", flush=True)
 
 
 def main() -> None:
@@ -177,7 +210,10 @@ def main() -> None:
     parser.add_argument(
         "--config", type=Path, default=Path(__file__).with_name("config.yaml")
     )
-    generate_dataset(parser.parse_args().config)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--limit", type=int, help="Generate only a prefix for a rendering smoke check")
+    args = parser.parse_args()
+    generate_dataset(args.config, args.resume, args.limit)
 
 
 if __name__ == "__main__":

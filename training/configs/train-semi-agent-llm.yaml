@@ -1,0 +1,40 @@
+
+model:
+  name: /home/ve/gpb/Models/Qwen3-VL-2B-Instruct
+  revision: main
+  dtype: bfloat16
+  attention: sdpa
+  min_pixels: 65536
+  max_pixels: 1048576
+data:
+  train: ../../datasets/semi-agent-invoices-llm-20261117/metadata.train.jsonl
+  validation: ../../datasets/semi-agent-invoices-llm-20261117/metadata.validation.jsonl
+  prompt_config: eval.yaml
+  target_schema: invoice
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: .*language_model.*self_attn\.(q_proj|k_proj|v_proj|o_proj)
+training:
+  output_dir: ../../runs/invoice-lora-semi-agent-llm-20261117
+  seed: 42
+  num_train_epochs: 3
+  per_device_train_batch_size: 1
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  warmup_ratio: 0.05
+  logging_steps: 10
+  save_strategy: epoch
+  save_total_limit: 2
+  load_best_model_at_end: true
+  metric_for_best_model: eval_loss
+  greater_is_better: false
+  eval_strategy: epoch
+  bf16: true
+  gradient_checkpointing: true
+  gradient_checkpointing_kwargs:
+    use_reentrant: false
+  report_to: none
+max_length: 8192

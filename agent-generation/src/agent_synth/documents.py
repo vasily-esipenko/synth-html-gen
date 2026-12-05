@@ -79,8 +79,10 @@ def parse_html(raw: str, spec: dict, limits: dict) -> tuple[str, list[dict]]:
             if key.startswith("on") or key in {"src", "href", "srcset"}:
                 raise ValueError("Use inline CSS/SVG without linked resources")
     css = " ".join(str(n) for n in soup.select("style, [style]"))
-    if re.search(r"url\s*\(|@import|\bcontent\s*:", css, re.I):
+
+    if re.search(r"url\s*\(|@import|(?<![-\w])content\s*:", css, re.I):
         raise ValueError("CSS url/import/content are forbidden")
+
     pages = soup.select(".page")
     if not 1 <= len(pages) <= limits["max_pages"]:
         raise ValueError("Invalid number of .page containers")
