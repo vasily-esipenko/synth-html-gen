@@ -1,0 +1,2 @@
+[console_scripts]
+agent-synth = agent_synth.cli:main

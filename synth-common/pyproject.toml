@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synth-common"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "augraphy==8.2.6",
+  "numpy==1.26.4",
+  "opencv-python==4.11.0.86",
+  "Faker==37.3.0",
+  "Jinja2==3.1.6",
+  "num2words==0.5.14",
+  "Pillow==11.2.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

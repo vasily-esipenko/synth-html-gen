@@ -1,0 +1,19 @@
+model:
+  name: /home/ve/gpb/Models/Qwen3-VL-2B-Instruct
+  revision: main
+  dtype: bfloat16
+  attention: sdpa
+  min_pixels: 65536
+  max_pixels: 1048576
+data:
+  test: ../../../benchmark/invoices/gt.json
+  prompt_text: |
+    Извлеки данные счета на оплату с изображения. Верни только JSON без пояснений и без Markdown.
+    Структура ответа:
+    {"document_name":null,"document_date":null,"document_number":null,"top_part":{"bank_name":null,"bik":null,"account_number":null,"correspondent_account":null,"name":null,"inn":null,"kpp":null},"supplier":{"name":null,"inn":null,"kpp":null,"address":null,"phone":null},"buyer":{"name":null,"inn":null,"kpp":null,"address":null,"phone":null},"contract_name":null,"items":[{"product_name":null,"quantity":null,"uom_name":null,"price":null,"amount":null,"vat_rate":null,"vat":null,"sum_w_vat":null}],"totals":{"total":null,"total_vat":null,"total_to_pay":null},"signatory_boss":null,"signatory_accountant":null,"written_total":null}
+    top_part — банковские реквизиты получателя в верхней части счета. supplier — поставщик, buyer — покупатель. contract_name — основание или договор. written_total — сумма прописью.
+    Включай все товарные строки по порядку без заголовков колонок; если их нет, верни items: []. Отсутствующие значения оставляй null. Значения полей возвращай строками, сохраняя текст и формат с документа. Не вычисляй и не додумывай отсутствующие данные. Координаты bbox в ответ не включай.
+generation:
+  max_new_tokens: 4096
+  do_sample: false
+seed: 42

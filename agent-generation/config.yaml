@@ -1,0 +1,53 @@
+sources: ../../generation_sources/sources.jsonl
+output: ../datasets/template-model-comparison/qwen38-27b-fp8
+templates_from: null
+document: documents/invoice.yaml
+count: 20
+seed: 42
+max_attempts: 5
+api:
+  base_url: http://127.0.0.1:18088/v1
+  model: Qwen3.8-FP8
+  api_key_env: LOCAL_LLM_API_KEY
+  timeout: 600
+  image_max_side: 1600
+  extra_body:
+    chat_template_kwargs: {enable_thinking: false}
+    repetition_penalty: 1.08
+templates:
+  temperature: 0.1
+  max_tokens: 8192
+variants:
+  temperature: 0.8
+  max_tokens: 8192
+render:
+  jpeg_quality: 92
+  max_pages: 1
+  max_page_pixels: 20000000
+  timeout_ms: 30000
+
+generation:
+  mode: html  # html | heuristic | llm_values
+  locale: ru_RU
+  llm: {temperature: 0.7, max_tokens: 2048}
+assets: {}
+augmentation:
+  mode: none  # none | fixed | agent
+  max_effects: 3
+  llm: {temperature: 0.1, max_tokens: 2048}
+  allow_custom: false
+  docker_image: synth-effects:local
+  script_timeout: 30
+  effects:
+    - type: InkBleed
+      phase: ink
+      p: 0.25
+      params: {intensity_range: [0.1, 0.2], kernel_size: [3, 3], severity: [0.1, 0.2]}
+    - type: NoiseTexturize
+      phase: paper
+      p: 0.4
+      params: {sigma_range: [2, 3], turbulence_range: [2, 3], texture_width_range: [100, 200], texture_height_range: [100, 200]}
+    - type: SubtleNoise
+      phase: post
+      p: 0.3
+      params: {subtle_range: 5}

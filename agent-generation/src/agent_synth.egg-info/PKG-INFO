@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: agent-synth
+Version: 0.1.0
+Requires-Python: >=3.12
+Requires-Dist: langgraph==1.2.20
+Requires-Dist: httpx==0.28.1
+Requires-Dist: beautifulsoup4==4.13.4
+Requires-Dist: PyYAML==6.0.2
+Requires-Dist: Pillow==11.2.1
+Requires-Dist: playwright==1.65.0
