@@ -6,13 +6,18 @@ build-backend = "setuptools.build_meta"
 name = "agent-synth"
 version = "0.1.0"
 requires-python = ">=3.12"
-dynamic = ["dependencies"]
+dependencies = [
+  "beautifulsoup4==4.13.4",
+  "httpx==0.28.1",
+  "langgraph==1.2.20",
+  "Pillow==11.2.1",
+  "playwright==1.65.0",
+  "PyYAML==6.0.2",
+  "synth-common==0.1.0",
+]
 
 [project.scripts]
 agent-synth = "agent_synth.cli:main"
-
-[tool.setuptools.dynamic]
-dependencies = {file = "requirements.txt"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
